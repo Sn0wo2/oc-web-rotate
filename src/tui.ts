@@ -3,17 +3,27 @@ import { Plugin } from "@opencode/plugin/tui"
 import type { BoxOptions, BoxRenderable, Renderable, TextOptions, TextRenderable } from "@opentui/core"
 
 type NodeConstructor<Node, Options> = new (renderer: unknown, options: Options) => Node
-type Candidate = { id: string; needle: string; label: string; details: string; content: unknown }
+type Candidate = {
+  id: string
+  name: "websearch" | "webfetch"
+  provider: string
+  needle: string
+  display: string
+  label: string
+  details: string
+  content: unknown
+}
 type Entry = {
   id: string
-  row: BoxRenderable
+  header: BoxRenderable
+  headerVisible: boolean
   container: BoxRenderable
+  caption: BoxRenderable
   disclosure: TextRenderable
   result: BoxRenderable
   output: TextRenderable
   content: unknown
   text?: string
-  previous: Pick<BoxRenderable, "onMouseUp" | "onMouseOver" | "onMouseOut">
 }
 
 const isText = (node: Renderable | null | undefined): node is TextRenderable =>
@@ -85,9 +95,9 @@ export default Plugin.define({
 
     const cleanupEntry = (entry: Entry) => {
       entries.delete(entry.id)
-      claimed.delete(entry.row)
-      if (!entry.row.isDestroyed) Object.assign(entry.row, entry.previous)
-      if (!entry.disclosure.isDestroyed) entry.disclosure.destroyRecursively()
+      claimed.delete(entry.header)
+      if (!entry.header.isDestroyed) entry.header.visible = entry.headerVisible
+      if (!entry.caption.isDestroyed) entry.caption.destroyRecursively()
       if (!entry.result.isDestroyed) entry.result.destroyRecursively()
     }
 
@@ -98,6 +108,7 @@ export default Plugin.define({
     const collect = (): Candidate[] => {
       if (!sessionID) return []
       const candidates: Candidate[] = []
+      const deferred: Candidate[] = []
       for (const message of ctx.data.session.message.list(sessionID)) {
         if (message.type !== "assistant") continue
         for (const part of message.content) {
@@ -111,26 +122,39 @@ export default Plugin.define({
             diagnostics.operation !== part.name
           )
             continue
+          const provider =
+            typeof diagnostics.provider === "string" ? stripVTControlCharacters(diagnostics.provider) : ""
           const input = part.state.input as { query?: unknown; url?: unknown }
-          const needle =
-            part.name === "websearch"
-              ? typeof input.query === "string"
-                ? `"${stripVTControlCharacters(input.query)}"`
-                : ""
+          let needle = ""
+          let display = ""
+          let label: string
+          if (part.name === "websearch") {
+            label = "Web Sear"
+            const query = typeof input.query === "string" ? stripVTControlCharacters(input.query) : ""
+            needle = display = query ? `"${query}"` : ""
+          } else {
+            label = "WebFetch"
+            display = Array.isArray(input.url)
+              ? input.url.map((item) => stripVTControlCharacters(String(item))).join(", ")
               : typeof input.url === "string"
-                ? input.url
+                ? stripVTControlCharacters(input.url)
                 : ""
-          if (!needle) continue
-          candidates.push({
+            needle = typeof input.url === "string" ? display : ""
+          }
+          const candidate: Candidate = {
             id: part.id,
+            name: part.name,
+            provider,
             needle,
-            label: part.name === "websearch" ? "Web Sear" : "WebFetch",
+            display,
+            label,
             details: typeof diagnostics.details === "string" ? stripVTControlCharacters(diagnostics.details) : "",
             content: part.state.content,
-          })
+          }
+          ;(needle ? candidates : deferred).push(candidate)
         }
       }
-      return candidates
+      return [...candidates, ...deferred]
     }
 
     const findRows = (root: Renderable, pending: Candidate[]) => {
@@ -146,12 +170,17 @@ export default Plugin.define({
         if (isText(node)) {
           const text = readText(node, cache)
           for (const candidate of pending) {
-            if (rows.has(candidate) || !text.includes(candidate.needle) || !text.includes(candidate.label)) continue
+            if (rows.has(candidate) || !text.includes(candidate.label)) continue
+            if (candidate.needle && !text.includes(candidate.needle)) continue
             let parent = node.parent
             while (parent && isBox(parent)) {
+              if (own.has(parent) || claimed.has(parent)) break
               const parentText = readText(parent, cache)
-              if (parentText.includes(candidate.needle) && parentText.includes(candidate.label)) {
-                if (!(claimed.has(parent) || assigned.has(parent))) {
+              if (
+                parentText.includes(candidate.label) &&
+                (!candidate.needle || parentText.includes(candidate.needle))
+              ) {
+                if (!assigned.has(parent)) {
                   rows.set(candidate, parent)
                   assigned.add(parent)
                 }
@@ -166,15 +195,37 @@ export default Plugin.define({
       return rows
     }
 
-    const attach = (candidate: Candidate, row: BoxRenderable) => {
-      const container = row.parent
+    const captionFor = (candidate: Candidate) =>
+      `${candidate.name === "websearch" ? "WebSearch" : "WebFetch"} via web-rotate-core${candidate.provider ? ` (${candidate.provider})` : ""}${candidate.display ? ` ${candidate.display}` : ""}`
+
+    const attach = (candidate: Candidate, header: BoxRenderable) => {
+      const container = header.parent
       if (!isBox(container)) return
-      const text = firstText(row)
+      const text = firstText(header)
       if (!text) return
       const BoxCtor = container.constructor as NodeConstructor<BoxRenderable, BoxOptions>
       const TextCtor = text.constructor as NodeConstructor<TextRenderable, TextOptions>
       const isExpanded = expanded.has(candidate.id)
       const outputValue = isExpanded ? outputText(candidate.content) : ""
+      const caption = new BoxCtor(ctx.renderer, { flexDirection: "row" })
+      const icon = new TextCtor(ctx.renderer, {
+        width: 2,
+        flexShrink: 0,
+        fg: ctx.theme.text.muted,
+        content: candidate.name === "websearch" ? "◈" : "%",
+      })
+      const label = new TextCtor(ctx.renderer, {
+        flexGrow: 1,
+        fg: ctx.theme.text.base,
+        wrapMode: "word",
+        content: captionFor(candidate),
+      })
+      const disclosure = new TextCtor(ctx.renderer, {
+        width: 2,
+        flexShrink: 0,
+        fg: ctx.theme.text.muted,
+        content: isExpanded ? "▾" : "▸",
+      })
       const result = new BoxCtor(ctx.renderer, { paddingLeft: 2, visible: isExpanded })
       const detail = candidate.details
         ? new TextCtor(ctx.renderer, {
@@ -189,34 +240,28 @@ export default Plugin.define({
         wrapMode: "word",
         content: outputValue,
       })
-      const disclosure = new TextCtor(ctx.renderer, {
-        width: 2,
-        fg: ctx.theme.text.muted,
-        content: isExpanded ? "▾" : "▸",
-      })
-      for (const node of [result, detail, output, disclosure]) if (node) own.add(node)
+      for (const node of [caption, icon, label, disclosure, result, detail, output]) if (node) own.add(node)
+      caption.add(icon)
+      caption.add(label)
+      caption.add(disclosure)
       if (detail) result.add(detail)
       result.add(output)
 
-      const previous: Entry["previous"] = {
-        onMouseUp: row.onMouseUp,
-        onMouseOver: row.onMouseOver,
-        onMouseOut: row.onMouseOut,
-      }
       const entry: Entry = {
         id: candidate.id,
-        row,
+        header,
+        headerVisible: header.visible,
         container,
+        caption,
         disclosure,
         result,
         output,
         content: candidate.content,
         ...(isExpanded ? { text: outputValue } : {}),
-        previous,
       }
-      claimed.add(row)
+      claimed.add(header)
       const toggle = () => {
-        if (entry.row.isDestroyed || entry.result.isDestroyed) return
+        if (entry.header.isDestroyed || entry.result.isDestroyed) return
         const open = !expanded.has(entry.id)
         if (open) expanded.add(entry.id)
         else expanded.delete(entry.id)
@@ -227,30 +272,34 @@ export default Plugin.define({
           entry.output.content = entry.text
         } else entry.output.content = ""
       }
-      row.onMouseUp = (event) => {
-        previous.onMouseUp?.(event)
+      caption.onMouseUp = (event) => {
         if (event.button !== 0) return
         if (ctx.renderer.getSelection()?.getSelectedText()) return
         event.stopPropagation()
         toggle()
       }
-      row.onMouseOver = (event) => {
-        previous.onMouseOver?.(event)
+      caption.onMouseOver = () => {
         disclosure.fg = ctx.theme.text.base
       }
-      row.onMouseOut = (event) => {
-        previous.onMouseOut?.(event)
+      caption.onMouseOut = () => {
         disclosure.fg = ctx.theme.text.muted
       }
-      row.add(disclosure)
+      container.insertBefore(caption, header)
       container.add(result)
+      header.visible = false
       entries.set(candidate.id, entry)
     }
 
     const scan = () => {
       if (!sessionID) return
       for (const entry of [...entries.values()])
-        if (entry.row.isDestroyed || entry.result.isDestroyed || !entry.row.parent || !entry.container.parent)
+        if (
+          entry.header.isDestroyed ||
+          entry.caption.isDestroyed ||
+          entry.result.isDestroyed ||
+          !entry.header.parent ||
+          !entry.container.parent
+        )
           cleanupEntry(entry)
       const pending = collect().filter((candidate) => !entries.has(candidate.id))
       if (pending.length === 0) return
@@ -269,7 +318,7 @@ export default Plugin.define({
         }
         if (!timer) {
           timer = setInterval(scan, 500)
-          scan()
+          setTimeout(scan, 0)
         }
         return null
       },
