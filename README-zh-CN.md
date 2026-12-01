@@ -45,6 +45,7 @@ Rotate [OpenCode2](https://github.com/anomalyco/opencode/) `websearch` and `webf
             "linkup": { "keys": "{env:LINKUP_API_KEY}" },
             "tavily": { "keys": ["{env:TAVILY_API_KEY}", "{env:TAVILY_API_KEY_2}"] }, // Keyless
             "serper": { "keys": "{env:SERPER_API_KEY}" },
+            "searxng": { "baseUrl": "https://searx.example" }, // Keyless; baseUrl 必填, 实例需启用 json 格式
             "keenable": {}, // Keyless only
             "zhipu": { "keys": "{env:ZHIPU_API_KEY}" }, // api, baseUrl, model
             "jina": { "keys": "{env:JINA_API_KEY}" }, // api, headers
