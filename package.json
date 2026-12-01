@@ -53,13 +53,13 @@
     "fast-xml-parser": "^5.12.1",
     "google-sr": "^6.0.0",
     "html-to-text": "^10.0.1",
-    "keenable": "~0.1.4",
+    "keenable": "~0.3.0",
     "linkedom": "~0.18.15",
     "marked": "^18.4.0",
-    "scrapfly-sdk": "~0.12.2",
+    "scrapfly-sdk": "~2.0.0",
     "trafilatura": "^0.2.0",
     "turndown": "^7.2.5",
-    "web-rotate-core": "0.3.1",
+    "web-rotate-core": "0.3.3",
     "zod": "^4.6.7"
   },
   "peerDependencies": {
@@ -92,7 +92,7 @@
     "@types/bun": "^1.4.5",
     "@types/html-to-text": "^9.0.4",
     "@types/turndown": "^5.0.6",
-    "solid-js": "^1.9.20",
+    "solid-js": "^2.0.4",
     "typescript": "^7.0.2"
   }
 }
