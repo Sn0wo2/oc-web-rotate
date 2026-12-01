@@ -6,27 +6,15 @@ export const searchResults = (outcome: SearchOutcome) => {
   const results = new Map<string, WebSearch.Result>()
   const add = (url: string, title?: string, content?: string, published?: number) => {
     const sourceUrl = url.trim()
-    try {
-      const protocol = new URL(sourceUrl).protocol
-      if (protocol !== "http:" && protocol !== "https:") return
-    } catch {
-      return
-    }
+    const protocol = URL.parse(sourceUrl)?.protocol
+    if (protocol !== "http:" && protocol !== "https:") return
     const existing = results.get(sourceUrl)
-    if (!existing) {
-      results.set(sourceUrl, {
-        url: sourceUrl,
-        ...(title ? { title } : {}),
-        ...(content ? { content } : {}),
-        time: published === undefined ? {} : { published },
-      })
-      return
-    }
     results.set(sourceUrl, {
+      url: sourceUrl,
+      ...(title ? { title } : {}),
+      ...(content ? { content } : {}),
       ...existing,
-      ...(!existing.title && title ? { title } : {}),
-      ...(!existing.content && content ? { content } : {}),
-      ...(existing.time.published === undefined && published !== undefined ? { time: { published } } : {}),
+      time: existing?.time.published === undefined && published !== undefined ? { published } : (existing?.time ?? {}),
     })
   }
   for (const item of outcome.results)

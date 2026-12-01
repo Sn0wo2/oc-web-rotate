@@ -1,5 +1,5 @@
 import { stripVTControlCharacters } from "node:util"
-import { sumBy, uniq } from "es-toolkit"
+import { compact, sumBy, uniq } from "es-toolkit"
 import type { AttemptDiagnostics, FetchOutcome, SearchOutcome } from "web-rotate-core"
 import { RotateConfigError } from "web-rotate-core"
 
@@ -12,22 +12,23 @@ export const failureReason = (error: unknown, signal?: AbortSignal) => {
   if (signal?.aborted) return signal.reason?.name === "TimeoutError" ? "request timed out" : "request cancelled"
   if (error instanceof Error && error.name === "TimeoutError") return "request timed out"
   if (error instanceof RotateConfigError) return "invalid provider configuration"
-  const status = (error instanceof Error ? error.message : String(error)).match(HTTP_STATUS_PATTERN)?.[1]
+  const status = String(error).match(HTTP_STATUS_PATTERN)?.[1]
   return status ? `request failed (HTTP ${status})` : "request failed"
 }
 
 export const rotationMetadata = (
   operation: "webfetch" | "websearch",
-  outcome: FetchOutcome | SearchOutcome | Error,
+  outcome: FetchOutcome | SearchOutcome | (Error & { attempts?: AttemptDiagnostics[] }),
   secrets: readonly string[],
 ) => {
-  const redact = (value: string) => {
-    let text = stripVTControlCharacters(value).replace(WHITESPACE_PATTERN, " ").trim()
-    for (const secret of secrets) text = text.replaceAll(secret, "[redacted]")
-    return text.slice(0, 500)
-  }
-  const rawAttempts = (outcome as { attempts?: AttemptDiagnostics[] }).attempts ?? []
-  const attempts = rawAttempts.map((attempt) => {
+  const redact = (value: string) =>
+    secrets
+      .reduce(
+        (text, secret) => text.replaceAll(secret, "[redacted]"),
+        stripVTControlCharacters(value).replace(WHITESPACE_PATTERN, " ").trim(),
+      )
+      .slice(0, 500)
+  const attempts = (outcome.attempts ?? []).map((attempt) => {
     return {
       provider: redact(attempt.provider),
       keyless: attempt.keyless,
@@ -39,26 +40,33 @@ export const rotationMetadata = (
       ...(attempt.error ? { error: redact(attempt.error) } : {}),
     }
   })
-  const errors =
+  const cachedURLs = new Set(outcome.attempts?.flatMap((attempt) => (attempt.cached ? (attempt.urls ?? []) : [])))
+  const view =
     outcome instanceof Error
-      ? [redact(outcome.message)]
+      ? { errors: [redact(outcome.message)], providers: [], usage: [], reported: [], count: "failed", failed: true }
       : "pages" in outcome
-        ? outcome.pages.filter((page) => page.error).map((page) => `${redact(page.url)}: ${redact(page.error ?? "")}`)
-        : "errors" in outcome
-          ? (outcome.errors ?? []).map((item) => `${redact(item.provider)}: ${redact(item.error)}`)
-          : []
-  const providers =
-    outcome instanceof Error
-      ? []
-      : "pages" in outcome
-        ? outcome.pages.flatMap((page) => (page.provider ? [page.provider] : []))
+        ? {
+            errors: outcome.pages.flatMap((page) => (page.error ? [`${redact(page.url)}: ${redact(page.error)}`] : [])),
+            providers: compact(outcome.pages.map((page) => page.provider)),
+            usage: outcome.usage ?? [],
+            reported: outcome.pages.filter((page) => !cachedURLs.has(page.url)),
+            count: `${outcome.pages.filter((page) => page.content).length}/${outcome.pages.length} pages`,
+            failed: outcome.pages.every((page) => !page.content),
+          }
         : "results" in outcome
-          ? [...outcome.results, ...outcome.responses].flatMap((item) => (item.provider ? [item.provider] : []))
-          : [outcome.provider]
-  const provider = uniq(providers.length ? providers.map(redact) : attempts.map((attempt) => attempt.provider)).join(
-    ", ",
-  )
-  const usage = ("usage" in outcome ? (outcome.usage ?? []) : []).map((entry) => {
+          ? {
+              errors: (outcome.errors ?? []).map((item) => `${redact(item.provider)}: ${redact(item.error)}`),
+              providers: compact([...outcome.results, ...outcome.responses].map((item) => item.provider)),
+              usage: outcome.usage ?? [],
+              reported: outcome.responses,
+              count: `${outcome.results.length} results`,
+              failed: false,
+            }
+          : { errors: [], providers: [outcome.provider], usage: [], reported: [], count: "image", failed: false }
+  const provider = uniq(
+    view.providers.length ? view.providers.map(redact) : attempts.map((attempt) => attempt.provider),
+  ).join(", ")
+  const usage = view.usage.map((entry) => {
     return {
       provider: redact(entry.provider),
       keyless: entry.keyless,
@@ -69,14 +77,7 @@ export const rotationMetadata = (
       ...(entry.pages === undefined ? {} : { pages: entry.pages }),
     }
   })
-  const cachedURLs = new Set(rawAttempts.filter((attempt) => attempt.cached).flatMap((attempt) => attempt.urls ?? []))
-  const reports = (
-    "responses" in outcome
-      ? outcome.responses
-      : "pages" in outcome
-        ? outcome.pages.filter((page) => !cachedURLs.has(page.url))
-        : []
-  ).flatMap((response) => {
+  const reports = view.reported.flatMap((response) => {
     const metadata = response.metadata ?? {}
     const cost = metadata.costDollars as { total?: unknown } | null | undefined
     const reported = metadata.usage as Record<string, unknown> | null | undefined
@@ -99,15 +100,7 @@ export const rotationMetadata = (
       ? `cache${provider && provider !== "cache" ? ` (${provider})` : ""}`
       : `${attempt.provider} (${attempt.keyless ? "keyless" : `key #${(attempt.keyIndex ?? 0) + 1}`}${attempt.tier ? `, ${attempt.tier}` : ""})${attempt.ok ? "" : " failed"}`,
   )
-  const count =
-    outcome instanceof Error
-      ? "failed"
-      : "pages" in outcome
-        ? `${outcome.pages.filter((page) => page.content).length}/${outcome.pages.length} pages`
-        : "results" in outcome
-          ? `${outcome.results.length} results`
-          : "image"
-  const summary = `${routes.join(" → ") || "no provider"} · ${count} · ${sumBy(attempts, (attempt) => attempt.durationMs)}ms`
+  const summary = `${routes.join(" → ") || "no provider"} · ${view.count} · ${sumBy(attempts, (attempt) => attempt.durationMs)}ms`
   return {
     provider: operation === "websearch" ? `${SEARCH_PROVIDER_ID}${provider ? ` (${provider})` : ""}` : provider,
     attempts,
@@ -146,15 +139,14 @@ export const rotationMetadata = (
             : ["Billing: not reported by provider/core (not assumed free). Core call counts are not billable units."]),
         ...new Set([
           ...attempts.flatMap((attempt) => (attempt.error ? [`${attempt.provider}: ${attempt.error}`] : [])),
-          ...errors,
+          ...view.errors,
         ]),
       ].join("\n"),
-      status:
-        outcome instanceof Error || ("pages" in outcome && outcome.pages.every((page) => !page.content))
-          ? "error"
-          : errors.length || attempts.some((attempt) => !attempt.ok)
-            ? "warning"
-            : "success",
+      status: view.failed
+        ? "error"
+        : view.errors.length || attempts.some((attempt) => !attempt.ok)
+          ? "warning"
+          : "success",
     },
   }
 }
