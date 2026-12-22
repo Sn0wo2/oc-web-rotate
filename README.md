@@ -59,8 +59,8 @@ Rotate [OpenCode2](https://github.com/anomalyco/opencode/) `websearch` and `webf
             "brightdata": { "keys": "{env:BRIGHTDATA_API_KEY}" },
             "scrapingbee": { "keys": "{env:SCRAPINGBEE_API_KEY}" },
             "hyperbrowser": { "keys": "{env:HYPERBROWSER_API_KEY}" },
-            "native": {} // Keyless fallback
-          }
+            "native": {}, // Keyless fallback
+          },
         },
 
         "fetch": {
@@ -96,11 +96,11 @@ Rotate [OpenCode2](https://github.com/anomalyco/opencode/) `websearch` and `webf
             "claude": { "keys": "{env:ANTHROPIC_API_KEY}" }, // model series
             "gemini": { "keys": "{env:GEMINI_API_KEY}" }, // model series
             "scrapingant": { "keys": "{env:SCRAPINGANT_API_KEY}" },
-            "native": {} // Keyless fallback
-          }
-        }
-      }
-    }
-  ]
+            "native": {}, // Keyless fallback
+          },
+        },
+      },
+    },
+  ],
 }
 ```

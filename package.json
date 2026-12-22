@@ -26,8 +26,8 @@
   },
   "scripts": {
     "check": "tsc --noEmit",
-    "lint": "biome check --error-on-warnings .",
-    "lint:fix": "biome check --write --error-on-warnings .",
+    "lint": "oxlint --type-aware --deny-warnings && oxfmt --check",
+    "lint:fix": "oxlint --type-aware --fix --deny-warnings && oxfmt --write",
     "security": "bun audit --registry=https://registry.npmjs.org",
     "ci": "bun run lint && bun run check && bun run security"
   },
@@ -76,23 +76,30 @@
   },
   "overrides": {
     "zod": "^4.6.7",
-    "cross-spawn": "^7.1.2",
-    "glob": "14.0.7",
-    "minimatch": "11.0.10",
+    "cross-spawn": "7.1.2",
+    "glob": "15.0.9",
+    "minimatch": "11.0.21",
     "qs": "^6.17.1",
     "postman-request": {
       ".": "2.88.1-postman.53",
       "uuid": "^11.1.1"
-    }
+    },
+    "semver": "7.8.6",
+    "tar": "8.1.12",
+    "ws": "8.23.4",
+    "css-what": "8.1.0",
+    "parse5": "8.1.1"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.6.9",
     "@opencode/theme": "^2.4.3",
     "@opentui/core": "^0.9.12",
     "@types/bun": "^1.4.5",
     "@types/html-to-text": "^9.0.4",
     "@types/turndown": "^5.0.6",
     "solid-js": "^2.0.4",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "oxfmt": "^0.84.0",
+    "oxlint": "^1.99.0",
+    "oxlint-tsgolint": "^7.1.2000"
   }
 }

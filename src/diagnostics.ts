@@ -1,4 +1,5 @@
 import { stripVTControlCharacters } from "node:util"
+
 import { compact, sumBy, uniq } from "es-toolkit"
 import type { AttemptDiagnostics, FetchOutcome, SearchOutcome } from "web-rotate-core"
 import { RotateConfigError } from "web-rotate-core"
