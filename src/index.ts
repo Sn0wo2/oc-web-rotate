@@ -3,6 +3,7 @@ import { type ToolContext, Error as ToolError } from "@opencode/plugin/promise/t
 import { uniq } from "es-toolkit"
 import type { FetchOutcome, SearchOutcome, URLList } from "web-rotate-core"
 import { fetchWeb, searchWeb } from "web-rotate-core"
+
 import { parseOptions } from "./config"
 import { failureReason, rotationMetadata, SEARCH_PROVIDER_ID } from "./diagnostics"
 import { searchResults } from "./output"
@@ -16,10 +17,21 @@ type OperationContext = { signal: AbortSignal; progress?: ToolContext["progress"
 export default Plugin.define({
   id: "oc-web-rotate",
   setup: async (ctx) => {
-    const { maxOperationMs, maxUrlsPerRequest, cache, fetchConfig, searchConfig, secrets } = parseOptions(ctx.options)
+    const { maxOperationMs, maxUrlsPerRequest, toolNamespace, cache, fetchConfig, searchConfig, secrets } =
+      parseOptions(ctx.options)
     const lifetime = new AbortController()
 
-    const assertPermission = (action: "webfetch" | "websearch", resources: string[], context: ToolContext) =>
+    const toolOptions = (name: "webfetch" | "websearch") => {
+      return {
+        ...(toolNamespace ? { namespace: toolNamespace } : {}),
+        permission: toolNamespace ? `${toolNamespace}_${name}` : name,
+        codemode: false,
+      }
+    }
+    const webfetchOptions = toolOptions("webfetch")
+    const websearchOptions = toolOptions("websearch")
+
+    const assertPermission = (action: string, resources: string[], context: ToolContext) =>
       ctx.permission.assert({
         action,
         resources,
@@ -90,7 +102,7 @@ export default Plugin.define({
             required: ["url"],
             additionalProperties: false,
           } as const,
-          options: { permission: "webfetch", codemode: false },
+          options: webfetchOptions,
           execute: async (input, context) => {
             const raw = input as { url?: unknown; format?: unknown; timeout?: unknown }
             const urlList = (Array.isArray(raw.url) ? raw.url.flat(Infinity) : [raw.url ?? ""])
@@ -124,10 +136,8 @@ export default Plugin.define({
                 return parsed.toString()
               }),
             ) as URLList
-            await assertPermission("webfetch", urls, context)
-            const requested = String(raw.format ?? "")
-              .trim()
-              .toLowerCase()
+            await assertPermission(webfetchOptions.permission, urls, context)
+            const requested = (typeof raw.format === "string" ? raw.format : "").trim().toLowerCase()
             const format =
               requested === "text" || requested === "txt" || requested === "plain"
                 ? "text"
@@ -174,10 +184,10 @@ export default Plugin.define({
             required: ["query"],
             additionalProperties: true,
           } as const,
-          options: { permission: "websearch", codemode: false },
+          options: websearchOptions,
           execute: async (input, context) => {
             const { query } = input as { query: string }
-            await assertPermission("websearch", [query], context)
+            await assertPermission(websearchOptions.permission, [query], context)
             const { outcome, metadata } = await search(query, context)
             const answers = new Set(outcome.responses.map((response) => response.answer?.trim()).filter(Boolean))
             const sources = searchResults(outcome)

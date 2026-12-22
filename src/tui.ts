@@ -1,7 +1,10 @@
 import { stripVTControlCharacters } from "node:util"
+
 import { Plugin } from "@opencode/plugin/tui"
 import type { BoxRenderable, Renderable, TextNodeRenderable, TextRenderable } from "@opentui/core"
 import { isPlainObject, once } from "es-toolkit"
+
+const OPERATION_PATTERN = /^(?:[A-Za-z0-9_-]+_)?(webfetch|websearch)$/
 
 type Entry = { header: Renderable; visible: boolean; container: Renderable; caption: Renderable; result: Renderable }
 
@@ -43,27 +46,33 @@ export default Plugin.define({
         .list(sessionID)
         .flatMap((message) => (message.type === "assistant" ? message.content : []))
         .flatMap((part) => {
-          if (part.type !== "tool" || (part.name !== "websearch" && part.name !== "webfetch") || entries.has(part.id))
-            return []
+          if (part.type !== "tool" || entries.has(part.id)) return []
+          const operation = OPERATION_PATTERN.exec(part.name)?.[1]
+          if (!operation) return []
           const { state } = part
           if (state.status !== "completed" && state.status !== "error") return []
           const diagnostics: unknown = state.metadata?.["oc-web-rotate"]
-          if (!isPlainObject(diagnostics) || diagnostics.operation !== part.name) return []
-          const search = part.name === "websearch"
+          if (!isPlainObject(diagnostics) || diagnostics.operation !== operation) return []
+          const search = operation === "websearch"
+          const namespaced = part.name !== operation
           const value = search ? state.input.query : state.input.url
           const plain = typeof value === "string" ? stripVTControlCharacters(value) : ""
           const needle = search && plain ? `"${plain}"` : plain
           const display =
             !search && Array.isArray(value)
-              ? value.map((item) => stripVTControlCharacters(String(item))).join(", ")
+              ? value
+                  .map((item) =>
+                    stripVTControlCharacters(typeof item === "string" ? item : (JSON.stringify(item) ?? "")),
+                  )
+                  .join(", ")
               : needle
           const provider =
             typeof diagnostics.provider === "string" ? stripVTControlCharacters(diagnostics.provider) : ""
           return [
             {
               id: part.id,
-              label: search ? "Web Sear" : "WebFetch",
-              needle,
+              label: namespaced ? part.name : search ? "Web Sear" : "WebFetch",
+              needle: namespaced ? plain : needle,
               icon: search ? "◈" : "%",
               fg: state.status === "error" ? ctx.theme.text.feedback.error.base : ctx.theme.text.base,
               title: `${search ? "WebSearch" : "WebFetch"} via web-rotate-core${provider && ` (${provider})`}${display && ` ${display}`}`,

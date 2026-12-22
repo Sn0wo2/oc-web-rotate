@@ -8,10 +8,15 @@ import {
 import { z } from "zod"
 
 const KEY_SEPARATOR_PATTERN = /[\s,;]+/
+const TOOL_NAMESPACE_PATTERN = /^[A-Za-z][A-Za-z0-9_-]{0,53}$/
 
 const optionsSchema = z.looseObject({
   maxOperationMs: z.coerce.number().int().min(1000).max(2_147_483_647).default(100_000),
   maxUrlsPerRequest: z.coerce.number().int().min(1).default(20),
+  toolNamespace: z
+    .string()
+    .regex(TOOL_NAMESPACE_PATTERN, "must be 1-54 characters: a letter followed by letters, digits, '_' or '-'")
+    .optional(),
   cache: z
     .union([z.literal(false), z.object({ enabled: z.boolean(), cap: z.coerce.number().int().min(0) }).partial()])
     .default({})
@@ -28,7 +33,7 @@ export const parseOptions = (options: unknown) => {
     throw new RotateConfigError(
       parsed.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`).join("; "),
     )
-  const { maxOperationMs, maxUrlsPerRequest, cache, fetch, search } = parsed.data
+  const { maxOperationMs, maxUrlsPerRequest, toolNamespace, cache, fetch, search } = parsed.data
   const merge = <T extends object>(defaults: T, overrides: unknown) => {
     const { providers, ...rest } = (overrides ?? {}) as { providers?: Record<string, { enabled?: boolean }> }
     return {
@@ -47,6 +52,7 @@ export const parseOptions = (options: unknown) => {
   return {
     maxOperationMs,
     maxUrlsPerRequest,
+    toolNamespace,
     cache,
     fetchConfig,
     searchConfig,

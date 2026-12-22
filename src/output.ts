@@ -9,13 +9,13 @@ export const searchResults = (outcome: SearchOutcome) => {
     const protocol = URL.parse(sourceUrl)?.protocol
     if (protocol !== "http:" && protocol !== "https:") return
     const existing = results.get(sourceUrl)
-    results.set(sourceUrl, {
-      url: sourceUrl,
-      ...(title ? { title } : {}),
-      ...(content ? { content } : {}),
-      ...existing,
-      time: existing?.time.published === undefined && published !== undefined ? { published } : (existing?.time ?? {}),
-    })
+    results.set(
+      sourceUrl,
+      Object.assign({}, { url: sourceUrl, ...(title ? { title } : {}), ...(content ? { content } : {}) }, existing, {
+        time:
+          existing?.time.published === undefined && published !== undefined ? { published } : (existing?.time ?? {}),
+      }),
+    )
   }
   for (const item of outcome.results)
     add(
