@@ -1,6 +1,6 @@
 {
 	"name": "oc-web-rotate",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"description": "Rotate OpenCode2 web search and fetch providers",
 	"keywords": [
 		"opencode",
