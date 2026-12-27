@@ -1,12 +1,35 @@
 version: 2
 project_name: oc-web-rotate
 
+before:
+  hooks:
+    - pnpm run build
+
 builds:
-  - id: app
-    skip: true
+  - skip: true
+
+archives:
+  - meta: true
+    name_template: "{{ .ProjectName }}_{{ .Version }}"
+    formats: [tar.zst, zip]
+    zstd:
+      level: better
+    files:
+      - build/*.js
+      - build/*.js.map
+      - src/**
+      - README.md
+      - package.json
+      - LICENSE
 
 checksum:
-  disable: true
+  extra_files: &files
+    - glob: build/*.js
+    - glob: build/*.js.map
+  name_template: checksums.txt
+
+snapshot:
+  version_template: "{{ .Version }}-next"
 
 changelog:
   use: github
@@ -38,6 +61,7 @@ changelog:
       order: 999
 
 release:
+  extra_files: *files
   prerelease: auto
   replace_existing_artifacts: true
   header: |

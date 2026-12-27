@@ -1,105 +1,104 @@
 {
-  "name": "oc-web-rotate",
-  "version": "0.1.0",
-  "description": "Rotate OpenCode2 web search and fetch providers",
-  "keywords": [
-    "opencode",
-    "opencode2",
-    "opencode-plugin",
-    "opencode2-plugin",
-    "webfetch",
-    "websearch"
-  ],
-  "type": "module",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/Sn0wo2/oc-web-rotate.git"
-  },
-  "packageManager": "bun@1.4.4",
-  "files": [
-    "src",
-    "README.md"
-  ],
-  "exports": {
-    ".": "./src/index.ts",
-    "./tui": "./src/tui.ts"
-  },
-  "scripts": {
-    "check": "tsc --noEmit",
-    "lint": "oxlint --type-aware --deny-warnings && oxfmt --check",
-    "lint:fix": "oxlint --type-aware --fix --deny-warnings && oxfmt --write",
-    "security": "bun audit --registry=https://registry.npmjs.org --ignore=GHSA-42h4-gpjh-8xhf --ignore=GHSA-5pwf-qwq7-cwxj --ignore=GHSA-67qx-9g9r-35qr --ignore=GHSA-f3vc-4w2g-4762 --ignore=GHSA-pvqx-4ghw-x6gp --ignore=GHSA-qx47-vpjg-465w",
-    "ci": "bun run lint && bun run check && bun run security"
-  },
-  "dependencies": {
-    "@ai-sdk/anthropic": "^4.0.112",
-    "@ai-sdk/google": "^4.0.129",
-    "@ai-sdk/openai": "^4.0.126",
-    "@ai-sdk/xai": "^5.0.53",
-    "@extractus/article-extractor": "^9.0.1",
-    "@firecrawl/html-extractor": "^0.1.2",
-    "@hyperbrowser/sdk": "^1.5.7",
-    "@jocmp/mercury-parser": "^3.1.2",
-    "@modelcontextprotocol/sdk": "^1.32.2",
-    "@mozilla/readability": "^0.6.0",
-    "@opencode/plugin": "^2.4.3",
-    "@truto/turndown-plugin-gfm": "^1.0.7",
-    "ai": "^7.0.186",
-    "defuddle": "~0.19.13",
-    "duck-duck-scrape": "^2.2.7",
-    "es-toolkit": "^1.53.2",
-    "eventsource-parser": "^4.1.3",
-    "exa-js": "^2.29.0",
-    "fast-xml-parser": "^5.12.1",
-    "google-sr": "^6.0.0",
-    "html-to-text": "^10.0.1",
-    "keenable": "~0.3.0",
-    "linkedom": "~0.18.15",
-    "marked": "^18.4.0",
-    "scrapfly-sdk": "~2.0.0",
-    "trafilatura": "^0.2.0",
-    "turndown": "^7.2.5",
-    "web-rotate-core": "0.3.3",
-    "zod": "^4.6.7"
-  },
-  "peerDependencies": {
-    "@opentui/core": ">=0.8.0",
-    "solid-js": ">=1.9.0"
-  },
-  "peerDependenciesMeta": {
-    "@opentui/core": {
-      "optional": true
-    },
-    "solid-js": {
-      "optional": true
-    }
-  },
-  "overrides": {
-    "zod": "^4.6.7",
-    "cross-spawn": "7.1.2",
-    "glob": "15.0.9",
-    "minimatch": "11.0.21",
-    "qs": "^6.17.1",
-    "postman-request": {
-      ".": "2.88.1-postman.53",
-      "uuid": "^11.1.1"
-    },
-    "semver": "7.8.6",
-    "tar": "8.1.12",
-    "ws": "8.23.4",
-    "css-what": "8.1.0",
-    "parse5": "8.1.1"
-  },
-  "devDependencies": {
-    "@opencode/theme": "^2.4.3",
-    "@opentui/core": "^0.9.12",
-    "@types/bun": "^1.4.5",
-    "@types/html-to-text": "^9.0.4",
-    "@types/turndown": "^5.0.6",
-    "solid-js": "^2.0.4",
-    "typescript": "^7.0.2",
-    "oxfmt": "^0.84.0",
-    "oxlint": "^1.99.0",
-    "oxlint-tsgolint": "^7.1.2000"
-  }
+	"name": "oc-web-rotate",
+	"version": "0.1.0",
+	"description": "Rotate OpenCode2 web search and fetch providers",
+	"keywords": [
+		"opencode",
+		"opencode2",
+		"opencode-plugin",
+		"opencode2-plugin",
+		"webfetch",
+		"websearch"
+	],
+	"type": "module",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/Sn0wo2/oc-web-rotate.git"
+	},
+	"packageManager": "pnpm@12.31.0",
+	"files": [
+		"src",
+		"README.md",
+		"build"
+	],
+	"exports": {
+		".": "./src/index.ts",
+		"./tui": "./src/tui.ts"
+	},
+	"scripts": {
+		"lint": "vp lint --deny-warnings",
+		"lint:fix": "vp check --deny-warnings --fix",
+		"check": "vp check --deny-warnings",
+		"test": "vp test run",
+		"build": "vp pack",
+		"clean": "node --input-type=module -e \"import { rmSync } from 'node:fs'; for (const path of ['build', 'dist']) rmSync(path, { recursive: true, force: true });\"",
+		"security": "pnpm audit",
+		"ci": "vp check --deny-warnings && vp test run && vp pack && pnpm run security",
+		"release": "goreleaser release --clean",
+		"release:dry": "goreleaser release --clean --snapshot"
+	},
+	"dependencies": {
+		"@ai-sdk/anthropic": "^4.0.129",
+		"@ai-sdk/google": "^4.0.149",
+		"@ai-sdk/openai": "^4.0.145",
+		"@ai-sdk/xai": "^5.0.70",
+		"@extractus/article-extractor": "^9.0.1",
+		"@firecrawl/html-extractor": "^0.1.2",
+		"@hyperbrowser/sdk": "^1.8.0",
+		"@jocmp/mercury-parser": "^3.1.2",
+		"@modelcontextprotocol/sdk": "^1.32.3",
+		"@mozilla/readability": "^0.6.0",
+		"@opencode/plugin": "^2.6.7",
+		"@truto/turndown-plugin-gfm": "^1.0.7",
+		"ai": "^7.1.21",
+		"defuddle": "~0.19.13",
+		"duck-duck-scrape": "^2.2.7",
+		"es-toolkit": "^1.54.0",
+		"eventsource-parser": "^4.1.4",
+		"exa-js": "^2.31.0",
+		"fast-xml-parser": "^5.12.2",
+		"google-sr": "^6.0.0",
+		"html-to-text": "^10.0.1",
+		"keenable": "~0.1.4",
+		"linkedom": "~0.18.15",
+		"marked": "^18.4.4",
+		"scrapfly-sdk": "~0.12.2",
+		"trafilatura": "^0.2.0",
+		"turndown": "^7.2.5",
+		"web-rotate-core": "0.4.0",
+		"zod": "^4.6.7",
+		"@napi-rs/keyring": "^2.1.3"
+	},
+	"peerDependencies": {
+		"@opentui/core": ">=0.8.0",
+		"solid-js": ">=1.9.0"
+	},
+	"peerDependenciesMeta": {
+		"@opentui/core": {
+			"optional": true
+		},
+		"solid-js": {
+			"optional": true
+		}
+	},
+	"devDependencies": {
+		"@types/node": "^26.6.12",
+		"vite-plus": "^1.12.0",
+		"@opencode/theme": "^2.6.7",
+		"@opentui/core": "^0.9.19",
+		"@types/html-to-text": "^9.0.4",
+		"@types/turndown": "^5.0.6",
+		"solid-js": "^2.0.6"
+	},
+	"license": "Apache-2.0",
+	"publishConfig": {
+		"registry": "https://registry.npmjs.org/",
+		"exports": {
+			".": "./build/index.js",
+			"./tui": "./build/tui.js"
+		}
+	},
+	"imports": {
+		"#src/*": "./src/*.ts"
+	}
 }
