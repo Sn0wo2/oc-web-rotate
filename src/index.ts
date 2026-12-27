@@ -21,13 +21,12 @@ export default Plugin.define({
       parseOptions(ctx.options)
     const lifetime = new AbortController()
 
-    const toolOptions = (name: "webfetch" | "websearch") => {
-      return {
-        ...(toolNamespace ? { namespace: toolNamespace } : {}),
-        permission: toolNamespace ? `${toolNamespace}_${name}` : name,
-        codemode: false,
-      }
-    }
+    const maxSeconds = Math.floor(maxOperationMs / 1000)
+    const toolOptions = (name: "webfetch" | "websearch") => ({
+      ...(toolNamespace ? { namespace: toolNamespace } : {}),
+      permission: toolNamespace ? `${toolNamespace}_${name}` : name,
+      codemode: false,
+    })
     const webfetchOptions = toolOptions("webfetch")
     const websearchOptions = toolOptions("websearch")
 
@@ -95,8 +94,8 @@ export default Plugin.define({
               timeout: {
                 type: "number",
                 minimum: 1,
-                maximum: Math.floor(maxOperationMs / 1000),
-                description: `Seconds (default: ${Math.min(30, Math.floor(maxOperationMs / 1000))}).`,
+                maximum: maxSeconds,
+                description: `Seconds (default: ${Math.min(30, maxSeconds)}).`,
               },
             },
             required: ["url"],
@@ -123,13 +122,8 @@ export default Plugin.define({
               throw new Error(`webfetch-rotate: no more than ${maxUrlsPerRequest} URLs are allowed`)
             const urls = uniq(
               urlList.map((value) => {
-                const parsed = URL.parse(
-                  value.startsWith("//")
-                    ? `https:${value}`
-                    : URL_PROTOCOL_PATTERN.test(value)
-                      ? value
-                      : `https://${value}`,
-                )
+                const prefix = value.startsWith("//") ? "https:" : URL_PROTOCOL_PATTERN.test(value) ? "" : "https://"
+                const parsed = URL.parse(prefix + value)
                 if (!parsed) throw new Error(`webfetch-rotate: invalid URL: ${value}`)
                 if (parsed.protocol !== "http:" && parsed.protocol !== "https:")
                   throw new Error("webfetch-rotate: only HTTP(S) URLs are supported")
@@ -138,12 +132,11 @@ export default Plugin.define({
             ) as URLList
             await assertPermission(webfetchOptions.permission, urls, context)
             const requested = (typeof raw.format === "string" ? raw.format : "").trim().toLowerCase()
-            const format =
-              requested === "text" || requested === "txt" || requested === "plain"
-                ? "text"
-                : requested === "html" || requested === "htm"
-                  ? "html"
-                  : "markdown"
+            const format = ["text", "txt", "plain"].includes(requested)
+              ? "text"
+              : ["html", "htm"].includes(requested)
+                ? "html"
+                : "markdown"
             const timeoutMs = raw.timeout === undefined ? 30_000 : Number(raw.timeout) * 1000
             if (!Number.isFinite(timeoutMs) || timeoutMs < 1000)
               throw new Error("webfetch-rotate: timeout must be at least one second")
@@ -160,14 +153,12 @@ export default Plugin.define({
                 metadata: { ...metadata, url: outcome.url, contentType: outcome.mime },
               }
             return {
-              content: outcome.pages.map((item) => {
-                return {
-                  type: "text" as const,
-                  text: item.error
-                    ? `${item.url}: ${failureReason(item.error)}`
-                    : `${item.finalURL ?? item.url}\n\n${item.content?.trim() ?? ""}`,
-                }
-              }),
+              content: outcome.pages.map((item) => ({
+                type: "text" as const,
+                text: item.error
+                  ? `${item.url}: ${failureReason(item.error)}`
+                  : `${item.finalURL ?? item.url}\n\n${item.content?.trim() ?? ""}`,
+              })),
               metadata,
             }
           },
@@ -193,8 +184,8 @@ export default Plugin.define({
             const sources = searchResults(outcome)
               .map((result, index) =>
                 [
-                  `[${index + 1}] ${result.title ? `${result.title}\n${result.url}` : result.url}`,
-                  answers.has(result.content) ? undefined : result.content,
+                  `[${index + 1}] ${result.title ? `${result.title}\n` : ""}${result.url}`,
+                  !answers.has(result.content) && result.content,
                 ]
                   .filter(Boolean)
                   .join("\n"),
@@ -202,9 +193,10 @@ export default Plugin.define({
               .join("\n\n")
             const texts = [[...answers].join("\n\n"), sources && `Sources:\n${sources}`].filter(Boolean)
             return {
-              content: (texts.length ? texts : ["No search results found."]).map((text) => {
-                return { type: "text" as const, text }
-              }),
+              content: (texts.length ? texts : ["No search results found."]).map((text) => ({
+                type: "text" as const,
+                text,
+              })),
               metadata,
             }
           },

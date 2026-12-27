@@ -29,18 +29,16 @@ export const rotationMetadata = (
         stripVTControlCharacters(value).replace(WHITESPACE_PATTERN, " ").trim(),
       )
       .slice(0, 500)
-  const attempts = (outcome.attempts ?? []).map((attempt) => {
-    return {
-      provider: redact(attempt.provider),
-      keyless: attempt.keyless,
-      ...(attempt.keyIndex === undefined ? {} : { keyIndex: attempt.keyIndex }),
-      ...(attempt.tier === undefined ? {} : { tier: redact(attempt.tier) }),
-      durationMs: attempt.durationMs,
-      ok: attempt.ok,
-      cached: attempt.cached === true,
-      ...(attempt.error ? { error: redact(attempt.error) } : {}),
-    }
-  })
+  const attempts = (outcome.attempts ?? []).map((attempt) => ({
+    provider: redact(attempt.provider),
+    keyless: attempt.keyless,
+    ...(attempt.keyIndex === undefined ? {} : { keyIndex: attempt.keyIndex }),
+    ...(attempt.tier === undefined ? {} : { tier: redact(attempt.tier) }),
+    durationMs: attempt.durationMs,
+    ok: attempt.ok,
+    cached: attempt.cached === true,
+    ...(attempt.error ? { error: redact(attempt.error) } : {}),
+  }))
   const cachedURLs = new Set(outcome.attempts?.flatMap((attempt) => (attempt.cached ? (attempt.urls ?? []) : [])))
   const view =
     outcome instanceof Error
@@ -67,17 +65,15 @@ export const rotationMetadata = (
   const provider = uniq(
     view.providers.length ? view.providers.map(redact) : attempts.map((attempt) => attempt.provider),
   ).join(", ")
-  const usage = view.usage.map((entry) => {
-    return {
-      provider: redact(entry.provider),
-      keyless: entry.keyless,
-      ...(entry.tier === undefined ? {} : { tier: redact(entry.tier) }),
-      calls: entry.requests,
-      errors: entry.errors,
-      ...(entry.results === undefined ? {} : { results: entry.results }),
-      ...(entry.pages === undefined ? {} : { pages: entry.pages }),
-    }
-  })
+  const usage = view.usage.map((entry) => ({
+    provider: redact(entry.provider),
+    keyless: entry.keyless,
+    ...(entry.tier === undefined ? {} : { tier: redact(entry.tier) }),
+    calls: entry.requests,
+    errors: entry.errors,
+    ...(entry.results === undefined ? {} : { results: entry.results }),
+    ...(entry.pages === undefined ? {} : { pages: entry.pages }),
+  }))
   const reports = view.reported.flatMap((response) => {
     const metadata = response.metadata ?? {}
     const cost = metadata.costDollars as { total?: unknown } | null | undefined
@@ -96,10 +92,12 @@ export const rotationMetadata = (
     return metrics.length ? [{ provider: redact(response.provider ?? "unknown"), metrics }] : []
   })
   const cachedOnly = attempts.length > 0 && attempts.every((attempt) => attempt.cached)
+  const keyLabel = ({ keyless, keyIndex }: (typeof attempts)[number]) =>
+    keyless ? "keyless" : `key #${(keyIndex ?? 0) + 1}`
   const routes = attempts.map((attempt) =>
     attempt.cached
       ? `cache${provider && provider !== "cache" ? ` (${provider})` : ""}`
-      : `${attempt.provider} (${attempt.keyless ? "keyless" : `key #${(attempt.keyIndex ?? 0) + 1}`}${attempt.tier ? `, ${attempt.tier}` : ""})${attempt.ok ? "" : " failed"}`,
+      : `${attempt.provider} (${keyLabel(attempt)}${attempt.tier ? `, ${attempt.tier}` : ""})${attempt.ok ? "" : " failed"}`,
   )
   const summary = `${routes.join(" → ") || "no provider"} · ${view.count} · ${sumBy(attempts, (attempt) => attempt.durationMs)}ms`
   return {
@@ -117,7 +115,7 @@ export const rotationMetadata = (
         ...attempts.map((attempt, index) =>
           attempt.cached
             ? `${index + 1}. Cache hit (${provider || "unknown provider"}) · ${attempt.durationMs}ms`
-            : `${index + 1}. ${attempt.provider} · tier: ${attempt.tier ?? "not configured"} · ${attempt.keyless ? "keyless" : `key #${(attempt.keyIndex ?? 0) + 1}`} · ${attempt.ok ? "ok" : "failed"} · ${attempt.durationMs}ms`,
+            : `${index + 1}. ${attempt.provider} · tier: ${attempt.tier ?? "not configured"} · ${keyLabel(attempt)} · ${attempt.ok ? "ok" : "failed"} · ${attempt.durationMs}ms`,
         ),
         ...usage.map(
           (entry) =>

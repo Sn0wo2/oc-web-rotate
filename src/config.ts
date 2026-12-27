@@ -1,4 +1,3 @@
-import { uniq } from "es-toolkit"
 import {
   DEFAULT_FETCH_PROVIDER_CONFIG,
   DEFAULT_SEARCH_PROVIDER_CONFIG,
@@ -49,6 +48,21 @@ export const parseOptions = (options: unknown) => {
   }
   const fetchConfig = merge(DEFAULT_FETCH_PROVIDER_CONFIG, fetch)
   const searchConfig = merge(DEFAULT_SEARCH_PROVIDER_CONFIG, search)
+  const secrets = new Set<string>()
+  for (const config of [fetchConfig, searchConfig]) {
+    for (const entry of Object.values(config.providers ?? {})) {
+      for (const item of Array.isArray(entry?.keys) ? entry.keys : [entry?.keys]) {
+        if (typeof item === "string") {
+          for (const token of item.split(KEY_SEPARATOR_PATTERN)) {
+            const separator = token.indexOf("::")
+            secrets.add(separator < 0 ? token : token.slice(separator + 2))
+          }
+        } else if (typeof item?.key === "string") secrets.add(item.key.trim())
+      }
+    }
+  }
+  secrets.delete("")
+  secrets.delete("keyless")
   return {
     maxOperationMs,
     maxUrlsPerRequest,
@@ -56,22 +70,6 @@ export const parseOptions = (options: unknown) => {
     cache,
     fetchConfig,
     searchConfig,
-    secrets: uniq(
-      [fetchConfig, searchConfig].flatMap((config) =>
-        Object.values(config.providers ?? {}).flatMap((entry) =>
-          (Array.isArray(entry?.keys) ? entry.keys : [entry?.keys]).flatMap((item) =>
-            typeof item === "string"
-              ? item
-                  .split(KEY_SEPARATOR_PATTERN)
-                  .map((token) => (token.includes("::") ? token.slice(token.indexOf("::") + 2) : token))
-              : item && typeof item.key === "string"
-                ? [item.key.trim()]
-                : [],
-          ),
-        ),
-      ),
-    )
-      .filter((key) => key && key !== "keyless")
-      .sort((a, b) => b.length - a.length),
+    secrets: [...secrets].sort((a, b) => b.length - a.length),
   }
 }
